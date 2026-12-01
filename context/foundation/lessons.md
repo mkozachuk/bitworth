@@ -133,3 +133,15 @@
 **Rule**: An optional override column is only written when the value differs from its seed; equal-to-seed sends `null` to clear it. The API must accept `null` for such columns (`nullable` in `FIRE_FIELD_SPECS`).
 
 **Applies to**: Any "seeded from X, override to model Y" input backed by a nullable column.
+
+## Reference tables need row level security too
+
+**Context**: supabase/migrations/20260529190856_initial_schema.sql created `asset_categories` (the seeded category list) without `ENABLE ROW LEVEL SECURITY`; the Supabase advisor flagged it on the hosted project. src/test/db/migrations.test.ts only checked tables that have a `user_id` column.
+
+**Problem**: Supabase grants every new `public` table to `anon` and `authenticated`, so a table without RLS is writable with the browser key: anyone could insert, update, delete or truncate the categories. The DB gate missed it because its `user_id` filter skipped every table that is not user-owned.
+
+**Rule**: Every `public` table gets RLS in the migration that creates it, reference tables included, plus grants trimmed to what the app reads. RLS does not govern TRUNCATE: revoke it (and the other writes) explicitly.
+
+**Applies to**: Any new table in supabase/migrations.
+
+**Closed** (NB-942): `supabase/migrations/20261201200000_asset_categories_rls.sql` enables RLS with a SELECT policy for `authenticated`, revokes everything from `anon` and all writes from `authenticated`. The gate in src/test/db/migrations.test.ts now covers every public table (relkind r/p, no `user_id` filter, no allow-list); src/test/db/asset-categories.test.ts pins the reads and refused writes.
