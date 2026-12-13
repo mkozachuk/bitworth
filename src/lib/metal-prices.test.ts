@@ -3,6 +3,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseMock, findCall } from "@/test-utils/supabase-mock";
 import { getPrice } from "@/lib/metal-prices";
 
+// Cache writes go through the server-only admin client (NB-1051), never the
+// request client. The admin module is replaced by a recorder per test;
+// `admin.client = null` stands for "no SUPABASE_SECRET_KEY configured".
+const admin = vi.hoisted((): { client: unknown } => ({ client: null }));
+vi.mock("@/lib/supabase-admin", () => ({ createAdminClient: () => admin.client }));
+
 // The mock factory exposes only the methods the SUT touches (from/rpc/auth).
 // Cast at the call site so tsc accepts the structural mock as a real client.
 const asClient = (c: ReturnType<typeof createSupabaseMock>["client"]): SupabaseClient => c as unknown as SupabaseClient;
@@ -15,8 +21,12 @@ const NOW_ISO = new Date().toISOString();
 const STALE_ISO = new Date(Date.now() - 7200 * 1000).toISOString();
 
 describe("getPrice", () => {
+  let adminMock: ReturnType<typeof createSupabaseMock>;
+
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
+    adminMock = createSupabaseMock({ userId: null });
+    admin.client = adminMock.client;
   });
 
   afterEach(() => {
@@ -74,11 +84,12 @@ describe("getPrice", () => {
 
     expect(result).toMatchObject({ price: 2400, isCached: false });
     expect(
-      findCall(m.recorded, "rpc", [
+      findCall(adminMock.recorded, "rpc", [
         "upsert_metal_price_cache",
         { p_metal_id: "gold", p_metal_symbol: "XAU", p_price_usd: 2400 },
       ]),
     ).toBeDefined();
+    expect(m.recorded.filter((c) => c.method === "rpc").length).toBe(0);
   });
 
   it("does not write cache when fetch returns 503", async () => {
@@ -100,6 +111,7 @@ describe("getPrice", () => {
       },
     });
     expect(m.recorded.filter((c) => c.method === "rpc").length).toBe(0);
+    expect(adminMock.recorded.filter((c) => c.method === "rpc").length).toBe(0);
   });
 
   it("does not write cache when fetch returns 200 with malformed body", async () => {
@@ -113,6 +125,7 @@ describe("getPrice", () => {
 
     await expect(getPrice(asClient(m.client), "XAU")).rejects.toThrow();
     expect(m.recorded.filter((c) => c.method === "rpc").length).toBe(0);
+    expect(adminMock.recorded.filter((c) => c.method === "rpc").length).toBe(0);
   });
 
   // Regression: prices must come from GoldAPI.io, never a geo-blocked/throttled
@@ -141,10 +154,77 @@ describe("getPrice", () => {
     expect(requestedUrl).not.toContain("coingecko");
     // Cache is keyed by the resolved metal id + ticker symbol.
     expect(
-      findCall(m.recorded, "rpc", [
+      findCall(adminMock.recorded, "rpc", [
         "upsert_metal_price_cache",
         { p_metal_id: metalId, p_metal_symbol: symbol, p_price_usd: price },
       ]),
     ).toBeDefined();
+  });
+
+  describe("cache write (NB-1051: service role only)", () => {
+    const freshMiss = () =>
+      createSupabaseMock({
+        userId: null,
+        tableResults: { metal_price_cache: { data: null, error: null } },
+      });
+
+    it("writes through the admin client, never the request client", async () => {
+      const m = freshMiss();
+      (fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
+        new Response(JSON.stringify({ price: 2400 }), { status: 200 }),
+      );
+
+      const result = await getPrice(asClient(m.client), "XAU");
+
+      expect(result).toMatchObject({ price: 2400, isCached: false });
+      const adminWrites = adminMock.recorded.filter((c) => c.method === "rpc");
+      expect(adminWrites).toEqual([
+        {
+          method: "rpc",
+          args: ["upsert_metal_price_cache", { p_metal_id: "gold", p_metal_symbol: "XAU", p_price_usd: 2400 }],
+        },
+      ]);
+      expect(m.recorded.filter((c) => c.method === "rpc")).toEqual([]);
+    });
+
+    it("skips the write and still returns the price when no admin client is configured", async () => {
+      admin.client = null;
+      const m = freshMiss();
+      (fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
+        new Response(JSON.stringify({ price: 2400 }), { status: 200 }),
+      );
+
+      const result = await getPrice(asClient(m.client), "XAU");
+
+      expect(result).toMatchObject({ price: 2400, isCached: false });
+      expect(m.recorded.filter((c) => c.method === "rpc")).toEqual([]);
+      expect(adminMock.recorded.filter((c) => c.method === "rpc")).toEqual([]);
+    });
+
+    it("still returns the price when the admin rpc answers an error", async () => {
+      const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "42501", message: "permission denied" } });
+      admin.client = { ...adminMock.client, rpc };
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const m = freshMiss();
+      (fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
+        new Response(JSON.stringify({ price: 2400 }), { status: 200 }),
+      );
+
+      try {
+        const result = await getPrice(asClient(m.client), "XAU");
+
+        expect(result).toMatchObject({ price: 2400, isCached: false });
+        expect(rpc).toHaveBeenCalledTimes(1);
+        expect(rpc).toHaveBeenCalledWith("upsert_metal_price_cache", {
+          p_metal_id: "gold",
+          p_metal_symbol: "XAU",
+          p_price_usd: 2400,
+        });
+        expect(m.recorded.filter((c) => c.method === "rpc")).toEqual([]);
+        expect(warn).toHaveBeenCalledTimes(1);
+      } finally {
+        warn.mockRestore();
+      }
+    });
   });
 });
