@@ -185,3 +185,13 @@
 **Rule**: Bind handlers from an external same-origin file (`public/offline.js`, precached by the SW) with `addEventListener`. Never add `'unsafe-inline'`/`'unsafe-hashes'` to fix one button.
 
 **Applies to**: Any static page under `public/` served with `public/_headers`.
+
+## SECURITY DEFINER RPCs: revoke from anon/authenticated explicitly, not only PUBLIC
+
+**Context**: `upsert_crypto_price_cache` and `upsert_metal_price_cache` (supabase/migrations/20260531223101_crypto_price_cache.sql, 20260712120000_metal_price_cache.sql) are SECURITY DEFINER and were called from the request client. Atropos' hosted recon (NB-1051) found EXECUTE held by PUBLIC, anon, authenticated and service_role.
+
+**Problem**: A SECURITY DEFINER function bypasses RLS, so its EXECUTE grant is the only gate. Supabase's default privileges grant EXECUTE on every new function directly to anon and authenticated, so `REVOKE ... FROM PUBLIC` alone changes nothing for them: anyone holding the browser key could set any cached price.
+
+**Rule**: Every SECURITY DEFINER RPC revokes EXECUTE from PUBLIC and every API role that should not call it, by name, in the migration that creates it, and grants only the intended role. Writes that only the server should make go through the service-role client (`src/lib/supabase-admin.ts`), never the request client.
+
+**Applies to**: Any new function in supabase/migrations. The gate in src/test/db/price-cache-grants.test.ts fails on any `public` non-trigger SECURITY DEFINER function executable by anon (no allow-list).
