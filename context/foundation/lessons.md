@@ -145,3 +145,13 @@
 **Applies to**: Any new table in supabase/migrations.
 
 **Closed** (NB-942): `supabase/migrations/20261201200000_asset_categories_rls.sql` enables RLS with a SELECT policy for `authenticated`, revokes everything from `anon` and all writes from `authenticated`. The gate in src/test/db/migrations.test.ts now covers every public table (relkind r/p, no `user_id` filter, no allow-list); src/test/db/asset-categories.test.ts pins the reads and refused writes.
+
+## Client-side checks are not validation
+
+**Context**: `POST/PUT /api/assets` trusted the browser form: `parseFloat(amount)` with a NaN check, no length, currency, category or symbol checks (NB-1053).
+
+**Problem**: `parseFloat` prefix-parses, so `"12abc"` was stored as 12 and `quantity=abc` reached the DB as NaN. `input type=number` and `min` stop nobody who sends a request directly; a 100 000-char name or `currency=XXX` went straight to the insert (the latter as a 500 from the CHECK constraint).
+
+**Rule**: The server owns every limit. Parse numbers with `Number(trimmed)` plus a finite check, never `parseFloat`. Validate before any DB call and answer 400 `VALIDATION_ERROR` naming the field. The form imports the limits (`src/lib/asset-validation.ts`) so the numbers live in one place.
+
+**Applies to**: Any route that reads `formData()` or JSON from the browser.
