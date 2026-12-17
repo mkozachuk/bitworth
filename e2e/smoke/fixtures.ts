@@ -16,6 +16,8 @@ export const SCENARIOS = {
   stale: "00000000-0000-4000-8000-000000000010",
   /** Only fresh priced holdings; last snapshot 2 days ago. */
   fresh: "00000000-0000-4000-8000-000000000020",
+  /** Same data as `fresh`, plus a stored theme preference of `dark`. */
+  dark: "00000000-0000-4000-8000-000000000030",
 } as const;
 
 export type Scenario = keyof typeof SCENARIOS;
@@ -157,12 +159,16 @@ export function tablesFor(scenario: Scenario, nowMs: number): Record<string, Row
     { base_currency: "EUR", target_currency: "PLN", rate: 4.3, fetched_at: fetchedAt },
   ];
 
+  const userPreferences: Row[] =
+    scenario === "dark" ? [{ user_id: userId, theme: "dark", display_currency: "USD" }] : [];
+
   return {
     assets,
     asset_categories: CATEGORIES,
     snapshots,
     snapshot_items: snapshotItems,
     exchange_rate_cache: exchangeRateCache,
+    user_preferences: userPreferences,
   };
 }
 

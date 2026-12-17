@@ -145,3 +145,13 @@
 **Applies to**: Any new table in supabase/migrations.
 
 **Closed** (NB-942): `supabase/migrations/20261201200000_asset_categories_rls.sql` enables RLS with a SELECT policy for `authenticated`, revokes everything from `anon` and all writes from `authenticated`. The gate in src/test/db/migrations.test.ts now covers every public table (relkind r/p, no `user_id` filter, no allow-list); src/test/db/asset-categories.test.ts pins the reads and refused writes.
+
+## Workers static assets bypass middleware: headers for assets live in public/_headers
+
+**Context**: wrangler.jsonc serves `./dist` through the `assets` binding. `/_astro/*`, icons, the manifest, `offline.html` and `sw.js` are answered by the assets layer before the Worker runs, so `src/middleware.ts` never sees them (audit F5, NB-1052).
+
+**Problem**: A header set only in middleware reaches SSR pages and API routes but not one static file; the gap is invisible in `astro dev`.
+
+**Rule**: Security headers for static assets go in `public/_headers`, mirrored from `src/lib/security-headers.ts`; check both response classes on `npm run preview` (workerd), not on the dev server.
+
+**Applies to**: Any header that must be on every response (CSP, framing, HSTS, caching policy).
