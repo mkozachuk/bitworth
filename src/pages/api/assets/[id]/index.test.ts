@@ -198,3 +198,72 @@ describe("DELETE /api/assets/[id]", () => {
     expect(response.status).toBe(401);
   });
 });
+
+// NB-1053 C7: each validation rule family applies to a field when present.
+async function putForm(fields: Record<string, string>, opts: { categoryExists?: boolean } = {}) {
+  const m = createSupabaseMock({
+    userId: userA,
+    tableResults: { assets: { data: { id: assetId }, error: null } },
+  });
+  m.setTableResult("asset_categories", {
+    data: opts.categoryExists === false ? null : { id: fields.category_id },
+    error: null,
+  });
+  mocks.factory = () => m;
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  const request = new Request(`http://localhost/api/assets/${assetId}`, {
+    method: "PUT",
+    headers: { Cookie: "sb-access-token=fake" },
+    body: form,
+  });
+  const response = await PUT({ request, cookies: createCookiesStub(), params: { id: assetId } } as never);
+  const updateCall = m.recorded.find((c) => c.method === "update");
+  return { response, updateCall, updates: updateCall?.args[0] as Record<string, unknown> | undefined };
+}
+
+async function expectPutRejected(fields: Record<string, string>, opts: { categoryExists?: boolean } = {}) {
+  const { response, updateCall } = await putForm(fields, opts);
+  expect(response.status).toBe(400);
+  const body = (await response.json()) as { error: { code: string } };
+  expect(body.error.code).toBe("VALIDATION_ERROR");
+  expect(updateCall).toBeUndefined();
+}
+
+describe("PUT /api/assets/[id] validation (NB-1053)", () => {
+  it("C7 name: rejects 101 chars and blank, no update", async () => {
+    await expectPutRejected({ name: "x".repeat(101) });
+    await expectPutRejected({ name: "   " });
+  });
+  it("C7 currency: rejects XXX, no update", async () => {
+    await expectPutRejected({ currency: "XXX" });
+  });
+  it("C7 amount: rejects 12abc and 1.005, no update", async () => {
+    await expectPutRejected({ amount: "12abc" });
+    await expectPutRejected({ amount: "1.005" });
+  });
+  it("C7 quantity: rejects abc and -0.5, no update", async () => {
+    await expectPutRejected({ quantity: "abc" });
+    await expectPutRejected({ quantity: "-0.5" });
+  });
+  it("C7 category: a missing category is 400 with no update", async () => {
+    await expectPutRejected({ category_id: "nope" }, { categoryExists: false });
+  });
+  it("C7 symbol: rejects 'B TC' for crypto and metal, no update", async () => {
+    await expectPutRejected({ crypto_symbol: "B TC" });
+    await expectPutRejected({ metal_symbol: "<script>" });
+  });
+  it("C7 notes: rejects 2001 chars, no update", async () => {
+    await expectPutRejected({ notes: "n".repeat(2001) });
+  });
+  it("C7: valid present fields are written (trimmed name, empty quantity -> null)", async () => {
+    const { response, updates } = await putForm({ name: " New ", quantity: "", category_id: "cash" });
+    expect(response.status).toBe(200);
+    expect(updates).toEqual({ name: "New", quantity: null, category_id: "cash" });
+  });
+  it("C7: PUT with only show_on_chart=false is 200 and the payload is exactly { show_on_chart: false }", async () => {
+    const { response, updates } = await putForm({ show_on_chart: "false" });
+    expect(response.status).toBe(200);
+    expect(updates).toEqual({ show_on_chart: false });
+  });
+});

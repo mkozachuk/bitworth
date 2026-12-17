@@ -2,9 +2,32 @@ import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import { topSortOrder } from "@/lib/asset-order";
 import type { Tables } from "@/lib/database.types";
+import { validateAssetFields } from "@/lib/asset-validation";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
+}
+
+function validationError(message: string): Response {
+  return new Response(JSON.stringify({ error: { code: "VALIDATION_ERROR", message } } satisfies ErrorShape), {
+    status: 400,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+// Returns a Response when the category is unusable, or null when it exists.
+async function checkCategoryExists(supabase: SupabaseClient, categoryId: string | undefined): Promise<Response | null> {
+  const { data: categoryRow, error: categoryError }: { data: { id: string } | null; error: PostgrestError | null } =
+    await supabase.from("asset_categories").select("id").eq("id", categoryId).maybeSingle();
+  if (categoryError) {
+    return new Response(
+      JSON.stringify({ error: { code: "FETCH_FAILED", message: categoryError.message } } satisfies ErrorShape),
+      { status: 500, headers: { "Content-Type": "application/json" } },
+    );
+  }
+  if (!categoryRow) return validationError("category_id does not exist");
+  return null;
 }
 
 export const GET: APIRoute = async ({ request, cookies }) => {
@@ -87,38 +110,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   }
 
   const form = await request.formData();
-  const name = form.get("name") as string | null;
-  const amount = form.get("amount") as string | null;
-  const currency = form.get("currency") as string | null;
-  const category_id = form.get("category_id") as string | null;
-  const notes = form.get("notes") as string | null;
-  const crypto_symbol = form.get("crypto_symbol") as string | null;
-  const metal_symbol = form.get("metal_symbol") as string | null;
-  const quantity = form.get("quantity") as string | null;
   const show_on_chart = form.get("show_on_chart");
 
-  if (!name || !amount || !currency || !category_id) {
-    return new Response(
-      JSON.stringify({
-        error: { code: "VALIDATION_ERROR", message: "name, amount, currency, and category_id are required" },
-      } satisfies ErrorShape),
-      {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
-  }
+  const validation = validateAssetFields(form, "create");
+  if (!validation.ok) return validationError(validation.message);
+  const { values } = validation;
 
-  const amountNum = parseFloat(amount);
-  if (isNaN(amountNum)) {
-    return new Response(
-      JSON.stringify({ error: { code: "VALIDATION_ERROR", message: "amount must be a number" } } satisfies ErrorShape),
-      {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
-  }
+  const categoryResult = await checkCategoryExists(supabase, values.category_id);
+  if (categoryResult) return categoryResult;
 
   // A new asset takes the top slot, preserving the newest-first feel the list
   // had before `sort_order` existed. A concurrent double-add can produce two
@@ -141,14 +140,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const { data, error } = await supabase
     .from("assets")
     .insert({
-      name,
-      amount: amountNum,
-      currency,
-      category_id,
-      notes: notes !== "" ? notes : null,
-      crypto_symbol: crypto_symbol !== "" ? crypto_symbol : null,
-      metal_symbol: metal_symbol !== "" ? metal_symbol : null,
-      quantity: quantity !== "" && quantity !== null ? parseFloat(quantity) : null,
+      name: values.name,
+      amount: values.amount,
+      currency: values.currency,
+      category_id: values.category_id,
+      notes: values.notes ?? null,
+      crypto_symbol: values.crypto_symbol ?? null,
+      metal_symbol: values.metal_symbol ?? null,
+      quantity: values.quantity ?? null,
       show_on_chart: show_on_chart === "true",
       sort_order,
       user_id: user.id,
