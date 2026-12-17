@@ -155,3 +155,13 @@
 **Rule**: Security headers for static assets go in `public/_headers`, mirrored from `src/lib/security-headers.ts`; check both response classes on `npm run preview` (workerd), not on the dev server.
 
 **Applies to**: Any header that must be on every response (CSP, framing, HSTS, caching policy).
+
+## Client-side checks are not validation
+
+**Context**: `POST/PUT /api/assets` trusted the browser form: `parseFloat(amount)` with a NaN check, no length, currency, category or symbol checks (NB-1053).
+
+**Problem**: `parseFloat` prefix-parses, so `"12abc"` was stored as 12 and `quantity=abc` reached the DB as NaN. `input type=number` and `min` stop nobody who sends a request directly; a 100 000-char name or `currency=XXX` went straight to the insert (the latter as a 500 from the CHECK constraint).
+
+**Rule**: The server owns every limit. Parse numbers with `Number(trimmed)` plus a finite check, never `parseFloat`. Validate before any DB call and answer 400 `VALIDATION_ERROR` naming the field. The form imports the limits (`src/lib/asset-validation.ts`) so the numbers live in one place.
+
+**Applies to**: Any route that reads `formData()` or JSON from the browser.
