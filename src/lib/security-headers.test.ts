@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   CSP_BASE_DIRECTIVES,
   FALLBACK_CSP,
+  HEAD_SCRIPT_HASH,
   SECURITY_HEADERS,
   withSecurityHeaders,
 } from "./security-headers";
@@ -60,6 +61,16 @@ describe("withSecurityHeaders", () => {
 });
 
 describe("CSP sources stay in sync", () => {
+  it("HEAD_SCRIPT_HASH is the hash of the inline script in Layout.astro", () => {
+    const scripts = [...read("src/layouts/Layout.astro").matchAll(/<script is:inline>([\s\S]*?)<\/script>/g)];
+    expect(scripts).toHaveLength(1);
+    expect(sha256(scripts[0][1])).toBe(HEAD_SCRIPT_HASH);
+  });
+
+  it("Layout.astro has no define:vars script (per-user text cannot be hashed)", () => {
+    expect(read("src/layouts/Layout.astro")).not.toContain("define:vars");
+  });
+
   it("public/_headers carries the same headers for every static asset", () => {
     const lines = read("public/_headers")
       .split("\n")

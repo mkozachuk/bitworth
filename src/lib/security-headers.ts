@@ -27,6 +27,14 @@ export const CSP_BASE_DIRECTIVES = [
   "manifest-src 'self'",
 ] as const;
 
+/**
+ * sha256 of the one inline script in src/layouts/Layout.astro (theme + installed
+ * flag). It reads per-user data from <html data-theme>, so its text is static.
+ * Editing that script means updating this hash; security-headers.test.ts
+ * fails until they match, and the CSP smoke spec would see the blocked script.
+ */
+export const HEAD_SCRIPT_HASH = "sha256-HvdoZdPt8dY574S7YLFE+iByDDtW0BumGsl4PuMDQqA=";
+
 /** The only external stylesheet origin (Google Fonts CSS). */
 export const STYLE_ORIGIN = "https://fonts.googleapis.com";
 

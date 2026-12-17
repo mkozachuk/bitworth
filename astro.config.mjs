@@ -6,6 +6,7 @@ import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 import cloudflare from "@astrojs/cloudflare";
 import pwa from "./src/integrations/pwa";
+import { CSP_BASE_DIRECTIVES, HEAD_SCRIPT_HASH, STYLE_ORIGIN } from "./src/lib/security-headers";
 
 // https://astro.build/config
 export default defineConfig({
@@ -16,6 +17,19 @@ export default defineConfig({
     plugins: [tailwindcss()],
   },
   adapter: cloudflare(),
+  // CSP for SSR pages, sent as a header (NB-1052). Astro hashes its own
+  // scripts and styles; HEAD_SCRIPT_HASH covers the is:inline head script.
+  // Non-page responses and static assets: src/lib/security-headers.ts.
+  security: {
+    csp: {
+      directives: [...CSP_BASE_DIRECTIVES],
+      scriptDirective: { hashes: [HEAD_SCRIPT_HASH] },
+      styleDirective: {
+        // React and Recharts set style="" attributes; element styles stay hash-only.
+        resources: ["'self'", STYLE_ORIGIN, { resource: "'unsafe-inline'", kind: "attribute" }],
+      },
+    },
+  },
   env: {
     schema: {
       SUPABASE_URL: envField.string({ context: "server", access: "secret", optional: true }),
