@@ -189,7 +189,7 @@ describe("POST /api/backup/import", () => {
     expect(response.status).toBe(500);
     const json = (await response.json()) as { error: { code: string; context?: unknown } };
     expect(json.error.code).toBe("RESTORE_FAILED");
-    expect(json.error.context).toBe("boom");
+    expect(json.error).not.toHaveProperty("context");
   });
 
   it("remaps allocation targets to the fresh asset and card ids in the RPC payload", async () => {
@@ -316,5 +316,44 @@ describe("POST /api/backup/import", () => {
     expect(response.status).toBe(200);
     const json = (await response.json()) as { data: { droppedTagIds: number } };
     expect(json.data.droppedTagIds).toBe(0);
+  });
+});
+
+// NB-1056: the database error text goes to the server log, never to the client.
+const SENTINEL = 'SENTINEL relation "assets" violates check constraint "x"';
+const dbError = { code: "23514", message: SENTINEL };
+
+async function expectDbErrorHidden(
+  response: Response,
+  code: string,
+  message: string,
+  spy: { mock: { calls: unknown[][] } },
+) {
+  expect(response.status).toBe(500);
+  const body = (await response.json()) as { error: { code: string; message: string } };
+  expect(body.error.code).toBe(code);
+  const text = JSON.stringify(body);
+  expect(text).not.toContain(SENTINEL);
+  expect(text).not.toContain("relation");
+  expect(text).not.toContain("constraint");
+  expect(body.error.message).toBe(message);
+  expect(spy.mock.calls.some((args) => typeof args[0] === "string" && args[0].includes(SENTINEL))).toBe(true);
+}
+
+describe("POST /api/backup/import (NB-1056)", () => {
+  it("POST /api/backup/import hides DB error text (500 RESTORE_FAILED)", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const m = authedMock();
+      m.client.rpc = () => Promise.resolve({ data: null, error: dbError });
+      mocks.factory = () => m;
+      const response = await POST({
+        request: makeRequest(validBody("replace")),
+        cookies: createCookiesStub(),
+      } as never);
+      await expectDbErrorHidden(response, "RESTORE_FAILED", "Failed to restore backup", spy);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

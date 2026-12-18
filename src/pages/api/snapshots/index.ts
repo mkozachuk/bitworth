@@ -5,6 +5,7 @@ import { computeNetWorth, convertAmount, type Currency } from "@/lib/net-worth";
 import { repriceAssets } from "@/lib/reprice";
 import type { Json, Tables } from "@/lib/database.types";
 import type { PostgrestError } from "@supabase/supabase-js";
+import { serverError } from "@/lib/api-error";
 
 // A client_request_id is any RFC 4122-shaped UUID (crypto.randomUUID() mints v4).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,10 +40,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
     .order("created_at", { ascending: true });
 
   if (error) {
-    return new Response(
-      JSON.stringify({ error: { code: "FETCH_FAILED", message: error.message } } satisfies ErrorShape),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
+    return serverError("FETCH_FAILED", error, "snapshots GET");
   }
 
   return new Response(JSON.stringify({ data }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -139,10 +137,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     .eq("user_id", user.id);
 
   if (assetsError) {
-    return new Response(
-      JSON.stringify({ error: { code: "FETCH_FAILED", message: assetsError.message } } satisfies ErrorShape),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
+    return serverError("FETCH_FAILED", assetsError, "snapshots POST");
   }
 
   type AssetRow = Tables<"assets"> & {
@@ -218,10 +213,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const { data: result, error: rpcError } = rpcResponse;
 
   if (rpcError) {
-    return new Response(
-      JSON.stringify({ error: { code: "INSERT_FAILED", message: rpcError.message } } satisfies ErrorShape),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
+    return serverError("INSERT_FAILED", rpcError, "snapshots POST");
   }
 
   const saved = result as { snapshot?: Tables<"snapshots">; created?: boolean } | null;

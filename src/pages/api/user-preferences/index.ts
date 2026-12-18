@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -129,7 +130,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
     .maybeSingle();
 
   if (error) {
-    return jsonError("FETCH_FAILED", error.message, 500);
+    return serverError("FETCH_FAILED", error, "user-preferences GET");
   }
 
   if (!data) {
@@ -229,7 +230,7 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
     .single();
 
   if (error) {
-    return jsonError("UPDATE_FAILED", error.message, 500);
+    return serverError("UPDATE_FAILED", error, "user-preferences PUT");
   }
 
   return new Response(JSON.stringify({ data }), { status: 200, headers: { "Content-Type": "application/json" } });

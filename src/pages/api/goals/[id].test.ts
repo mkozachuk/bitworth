@@ -396,3 +396,42 @@ describe("DELETE /api/goals/:id", () => {
     expect(await errorCode(response)).toBe("DELETE_FAILED");
   });
 });
+
+// NB-1056: the database error text goes to the server log, never to the client.
+const SENTINEL = 'SENTINEL relation "assets" violates check constraint "x"';
+const dbError = { code: "23514", message: SENTINEL };
+
+async function expectDbErrorHidden(
+  response: Response,
+  code: string,
+  message: string,
+  spy: { mock: { calls: unknown[][] } },
+) {
+  expect(response.status).toBe(500);
+  const body = (await response.json()) as { error: { code: string; message: string } };
+  expect(body.error.code).toBe(code);
+  const text = JSON.stringify(body);
+  expect(text).not.toContain(SENTINEL);
+  expect(text).not.toContain("relation");
+  expect(text).not.toContain("constraint");
+  expect(body.error.message).toBe(message);
+  expect(spy.mock.calls.some((args) => typeof args[0] === "string" && args[0].includes(SENTINEL))).toBe(true);
+}
+
+describe("DELETE /api/goals/:id (NB-1056)", () => {
+  it("DELETE /api/goals/:id hides DB error text (500 DELETE_FAILED)", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      mocks.factory = () =>
+        createSupabaseMock({ userId: userA, tableResults: { goals: { data: null, error: dbError } } });
+      const response = await DELETE({
+        request: deleteRequest(),
+        cookies: createCookiesStub(),
+        params: { id: goalId },
+      } as never);
+      await expectDbErrorHidden(response, "DELETE_FAILED", "Could not delete. Please try again.", spy);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

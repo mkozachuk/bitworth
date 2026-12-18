@@ -141,7 +141,48 @@ describe("PUT /api/assets/:id/tags", () => {
     const m = mockWith({ tags: [{ id: tag1 }], links: [{ data: null, error: { message: "boom" } }] });
     const response = await put({ tag_ids: [tag1] });
     expect(response.status).toBe(500);
-    expect(await errorOf(response)).toEqual({ code: "UPDATE_FAILED", message: "boom" });
+    expect(await errorOf(response)).toEqual({
+      code: "UPDATE_FAILED",
+      message: "Could not save changes. Please try again.",
+    });
     expect(linkWrites(m).map((c) => c.method)).toEqual(["upsert"]);
+  });
+});
+
+// NB-1056: the database error text goes to the server log, never to the client.
+const SENTINEL = 'SENTINEL relation "assets" violates check constraint "x"';
+const dbError = { code: "23514", message: SENTINEL };
+
+async function expectDbErrorHidden(
+  response: Response,
+  code: string,
+  message: string,
+  spy: { mock: { calls: unknown[][] } },
+) {
+  expect(response.status).toBe(500);
+  const body = (await response.json()) as { error: { code: string; message: string } };
+  expect(body.error.code).toBe(code);
+  const text = JSON.stringify(body);
+  expect(text).not.toContain(SENTINEL);
+  expect(text).not.toContain("relation");
+  expect(text).not.toContain("constraint");
+  expect(body.error.message).toBe(message);
+  expect(spy.mock.calls.some((args) => typeof args[0] === "string" && args[0].includes(SENTINEL))).toBe(true);
+}
+
+describe("PUT /api/assets/:id/tags (NB-1056)", () => {
+  it("PUT /api/assets/:id/tags hides DB error text (500 UPDATE_FAILED)", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      mockWith({ tags: [{ id: tag1 }], links: [{ data: null, error: dbError }] });
+      const response = await PUT({
+        request: putRequest({ tag_ids: [tag1] }),
+        cookies: createCookiesStub(),
+        params: { id: assetId },
+      } as never);
+      await expectDbErrorHidden(response, "UPDATE_FAILED", "Could not save changes. Please try again.", spy);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

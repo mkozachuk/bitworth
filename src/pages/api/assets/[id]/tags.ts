@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import type { TablesInsert } from "@/lib/database.types";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -87,7 +88,7 @@ export const PUT: APIRoute = async ({ request, cookies, params }) => {
     .eq("user_id", user.id)
     .maybeSingle();
   if (assetError) {
-    return jsonError("FETCH_FAILED", assetError.message, 500);
+    return serverError("FETCH_FAILED", assetError, "assets/[id]/tags PUT");
   }
   if (!asset) {
     return jsonError("NOT_FOUND", "Asset not found", 404);
@@ -100,7 +101,7 @@ export const PUT: APIRoute = async ({ request, cookies, params }) => {
       .eq("user_id", user.id)
       .in("id", tagIds);
     if (tagsError) {
-      return jsonError("FETCH_FAILED", tagsError.message, 500);
+      return serverError("FETCH_FAILED", tagsError, "assets/[id]/tags PUT");
     }
     const ownedIds = new Set((owned as { id: string }[]).map((t) => t.id));
     if (tagIds.some((id) => !ownedIds.has(id))) {
@@ -116,7 +117,7 @@ export const PUT: APIRoute = async ({ request, cookies, params }) => {
       .from("asset_tags")
       .upsert(rows, { onConflict: "asset_id,tag_id", ignoreDuplicates: true });
     if (upsertError) {
-      return jsonError("UPDATE_FAILED", upsertError.message, 500);
+      return serverError("UPDATE_FAILED", upsertError, "assets/[id]/tags PUT");
     }
   }
 
@@ -124,7 +125,7 @@ export const PUT: APIRoute = async ({ request, cookies, params }) => {
   if (tagIds.length > 0) clear = clear.not("tag_id", "in", `(${tagIds.join(",")})`);
   const { error: deleteError } = await clear;
   if (deleteError) {
-    return jsonError("UPDATE_FAILED", deleteError.message, 500);
+    return serverError("UPDATE_FAILED", deleteError, "assets/[id]/tags PUT");
   }
 
   return new Response(JSON.stringify({ data: { asset_id: assetId, tag_ids: tagIds } }), {

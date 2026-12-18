@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -48,7 +49,7 @@ export const PATCH: APIRoute = async ({ request, cookies }) => {
 
   const { error } = await supabase.rpc("reorder_assets", { p_ids: ids as string[] });
   if (error) {
-    return jsonError("REORDER_FAILED", "Failed to reorder assets", 500, error.message);
+    return serverError("REORDER_FAILED", error, "assets/order PATCH");
   }
 
   return new Response(JSON.stringify({ data: { count: ids.length } }), {

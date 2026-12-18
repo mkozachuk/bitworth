@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import { validateEnvelope, prepareImport } from "@/lib/backup";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -54,7 +55,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   // write asset_categories.
   const categoriesRes = await supabase.from("asset_categories").select("id");
   if (categoriesRes.error) {
-    return jsonError("FETCH_FAILED", categoriesRes.error.message, 500);
+    return serverError("FETCH_FAILED", categoriesRes.error, "backup/import POST");
   }
   const validCategoryIds = new Set((categoriesRes.data as { id: string }[]).map((c) => c.id));
 
@@ -69,7 +70,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
   const { error } = await supabase.rpc("restore_backup", { p_mode: mode, p_data: prepared });
   if (error) {
-    return jsonError("RESTORE_FAILED", "Failed to restore backup", 500, error.message);
+    return serverError("RESTORE_FAILED", error, "backup/import POST");
   }
 
   return new Response(JSON.stringify({ data: { mode, droppedTagIds } }), {
