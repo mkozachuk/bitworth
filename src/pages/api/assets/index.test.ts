@@ -312,3 +312,9 @@ describe("POST /api/assets validation (NB-1053)", () => {
     expect(body.error.message).toBe("name, amount, currency, and category_id are required");
   });
 });
+
+describe("POST /api/assets number grammar (NB-1059)", () => {
+  it("rejects amount=0x10 with 400 VALIDATION_ERROR and no insert", async () => {
+    await expectRejected({ amount: "0x10" });
+  });
+});
