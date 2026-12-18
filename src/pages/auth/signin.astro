@@ -1,6 +1,7 @@
 ---
 import Layout from "@/layouts/Layout.astro";
 import SignInForm from "@/components/auth/SignInForm";
+import { signInErrorMessage } from "@/lib/auth-errors";
 
 const error = Astro.url.searchParams.get("error");
 ---
@@ -9,7 +10,7 @@ const error = Astro.url.searchParams.get("error");
   <div class="flex min-h-screen items-center justify-center p-4">
     <div class="bg-card border-border text-foreground w-full max-w-sm rounded-md border p-6 sm:p-8">
       <h1 class="font-display text-foreground mb-6 text-center text-2xl font-bold">Sign in</h1>
-      <SignInForm serverError={error} client:load />
+      <SignInForm serverError={signInErrorMessage(error)} client:load />
       <p class="text-foreground/70 mt-4 text-center text-sm">
         Don't have an account? <a href="/auth/signup" class="text-primary dark:text-foreground hover:underline"
           >Sign up</a

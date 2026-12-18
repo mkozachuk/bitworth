@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import { priceKeyFor } from "@/lib/priced-holding";
 import { repriceAssets, type RepriceableAsset, type RepriceFailure } from "@/lib/reprice";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -45,10 +46,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     .eq("user_id", user.id);
 
   if (fetchError) {
-    return new Response(
-      JSON.stringify({ error: { code: "FETCH_FAILED", message: fetchError.message } } satisfies ErrorShape),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
+    return serverError("FETCH_FAILED", fetchError, "assets/reprice POST");
   }
 
   // Only the caller's priced holdings go to the reprice helper; RLS backs the

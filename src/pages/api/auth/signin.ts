@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
+import { logAuthError } from "@/lib/api-error";
 
 export const POST: APIRoute = async (context) => {
   const form = await context.request.formData();
@@ -8,12 +9,13 @@ export const POST: APIRoute = async (context) => {
 
   const supabase = createClient(context.request.headers, context.cookies);
   if (!supabase) {
-    return context.redirect(`/auth/signin?error=${encodeURIComponent("Supabase is not configured")}`);
+    return context.redirect("/auth/signin?error=not_configured");
   }
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    return context.redirect(`/auth/signin?error=${encodeURIComponent(error.message)}`);
+    logAuthError("auth/signin POST", error);
+    return context.redirect("/auth/signin?error=invalid_credentials");
   }
 
   return context.redirect("/");

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase";
 import type { Tables } from "@/lib/database.types";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { validateAssetFields } from "@/lib/asset-validation";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -62,10 +63,7 @@ export const PUT: APIRoute = async ({ params, request, cookies }) => {
     const { data: categoryRow, error: categoryError }: { data: { id: string } | null; error: PostgrestError | null } =
       await supabase.from("asset_categories").select("id").eq("id", values.category_id).maybeSingle();
     if (categoryError) {
-      return new Response(
-        JSON.stringify({ error: { code: "FETCH_FAILED", message: categoryError.message } } satisfies ErrorShape),
-        { status: 500, headers: { "Content-Type": "application/json" } },
-      );
+      return serverError("FETCH_FAILED", categoryError, "assets/[id] PUT");
     }
     if (!categoryRow) return validationError("category_id does not exist");
   }
@@ -86,13 +84,7 @@ export const PUT: APIRoute = async ({ params, request, cookies }) => {
     .single();
 
   if (error) {
-    return new Response(
-      JSON.stringify({ error: { code: "UPDATE_FAILED", message: error.message } } satisfies ErrorShape),
-      {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+    return serverError("UPDATE_FAILED", error, "assets/[id] PUT");
   }
 
   if (!data) {
@@ -156,13 +148,7 @@ export const DELETE: APIRoute = async ({ params, request, cookies }) => {
     .single();
 
   if (error) {
-    return new Response(
-      JSON.stringify({ error: { code: "DELETE_FAILED", message: error.message } } satisfies ErrorShape),
-      {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+    return serverError("DELETE_FAILED", error, "assets/[id] DELETE");
   }
 
   if (!data) {

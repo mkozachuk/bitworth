@@ -280,7 +280,7 @@ describe("GET /api/backup/export", () => {
     expect(response.status).toBe(500);
     const body = (await response.json()) as { error: { code: string; message: string } };
     expect(body.error.code).toBe("FETCH_FAILED");
-    expect(body.error.message).toBe("goals boom");
+    expect(body.error.message).toBe("Could not load data. Please try again.");
   });
 
   it("returns 500 FETCH_FAILED when an allocation table fetch errors", async () => {
@@ -301,7 +301,7 @@ describe("GET /api/backup/export", () => {
     expect(response.status).toBe(500);
     const body = (await response.json()) as { error: { code: string; message: string } };
     expect(body.error.code).toBe("FETCH_FAILED");
-    expect(body.error.message).toBe("targets boom");
+    expect(body.error.message).toBe("Could not load data. Please try again.");
   });
 
   it.each(["tags", "asset_tags"])("returns 500 FETCH_FAILED when the %s fetch errors", async (table) => {
@@ -325,6 +325,49 @@ describe("GET /api/backup/export", () => {
     expect(response.status).toBe(500);
     const body = (await response.json()) as { error: { code: string; message: string } };
     expect(body.error.code).toBe("FETCH_FAILED");
-    expect(body.error.message).toBe(`${table} boom`);
+    expect(body.error.message).toBe("Could not load data. Please try again.");
+  });
+});
+
+// NB-1056: the database error text goes to the server log, never to the client.
+const SENTINEL = 'SENTINEL relation "assets" violates check constraint "x"';
+const dbError = { code: "23514", message: SENTINEL };
+
+async function expectDbErrorHidden(
+  response: Response,
+  code: string,
+  message: string,
+  spy: { mock: { calls: unknown[][] } },
+) {
+  expect(response.status).toBe(500);
+  const body = (await response.json()) as { error: { code: string; message: string } };
+  expect(body.error.code).toBe(code);
+  const text = JSON.stringify(body);
+  expect(text).not.toContain(SENTINEL);
+  expect(text).not.toContain("relation");
+  expect(text).not.toContain("constraint");
+  expect(body.error.message).toBe(message);
+  expect(spy.mock.calls.some((args) => typeof args[0] === "string" && args[0].includes(SENTINEL))).toBe(true);
+}
+
+describe("GET /api/backup/export (NB-1056)", () => {
+  it("GET /api/backup/export hides DB error text (500 FETCH_FAILED)", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      mocks.factory = () =>
+        createSupabaseMock({
+          userId: userA,
+          tableResults: {
+            user_preferences: { data: [prefsRow], error: null },
+            assets: { data: null, error: dbError },
+            snapshots: { data: [], error: null },
+            goals: { data: [], error: null },
+          },
+        });
+      const response = await GET({ request: makeRequest(), cookies: createCookiesStub() } as never);
+      await expectDbErrorHidden(response, "FETCH_FAILED", "Could not load data. Please try again.", spy);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

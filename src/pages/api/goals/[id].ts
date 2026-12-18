@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import type { TablesUpdate } from "@/lib/database.types";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -205,7 +206,7 @@ export const PATCH: APIRoute = async ({ request, cookies, params }) => {
     .maybeSingle();
 
   if (fetchError) {
-    return jsonError("FETCH_FAILED", fetchError.message, 500);
+    return serverError("FETCH_FAILED", fetchError, "goals/[id] PATCH");
   }
   const existing = readStoredGoal(storedRow);
   if (!existing) {
@@ -228,7 +229,7 @@ export const PATCH: APIRoute = async ({ request, cookies, params }) => {
     .maybeSingle();
 
   if (error) {
-    return jsonError("UPDATE_FAILED", error.message, 500);
+    return serverError("UPDATE_FAILED", error, "goals/[id] PATCH");
   }
   if (!data) {
     return jsonError("NOT_FOUND", "Goal not found", 404);
@@ -266,7 +267,7 @@ export const DELETE: APIRoute = async ({ request, cookies, params }) => {
     .maybeSingle();
 
   if (error) {
-    return jsonError("DELETE_FAILED", error.message, 500);
+    return serverError("DELETE_FAILED", error, "goals/[id] DELETE");
   }
   if (!data) {
     return jsonError("NOT_FOUND", "Goal not found", 404);
