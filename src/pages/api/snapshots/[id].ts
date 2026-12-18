@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import type { Tables } from "@/lib/database.types";
 import type { PostgrestError } from "@supabase/supabase-js";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -85,7 +86,7 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
     .single();
 
   if (error) {
-    return jsonError("UPDATE_FAILED", error.message, 500);
+    return serverError("UPDATE_FAILED", error, "snapshots/[id] PATCH");
   }
 
   if (!data) {

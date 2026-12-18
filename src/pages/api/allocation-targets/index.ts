@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import type { TablesInsert } from "@/lib/database.types";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -33,7 +34,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
   const { data, error } = await supabase.from("allocation_targets").select("*").eq("user_id", user.id);
 
   if (error) {
-    return jsonError("FETCH_FAILED", error.message, 500);
+    return serverError("FETCH_FAILED", error, "allocation-targets GET");
   }
 
   return new Response(JSON.stringify({ data }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -151,7 +152,7 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
   if (rows.length === 0) {
     const { error: clearError } = await supabase.from("allocation_targets").delete().eq("card_id", cardId);
     if (clearError) {
-      return jsonError("UPDATE_FAILED", clearError.message, 500);
+      return serverError("UPDATE_FAILED", clearError, "allocation-targets PUT");
     }
     return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
@@ -170,7 +171,7 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
     .select("*");
 
   if (upsertError) {
-    return jsonError("UPDATE_FAILED", upsertError.message, 500);
+    return serverError("UPDATE_FAILED", upsertError, "allocation-targets PUT");
   }
 
   // Delete this card's rows for assets not in the submitted payload (de-select).
@@ -182,7 +183,7 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
     .not("asset_id", "in", `(${submittedIds.join(",")})`);
 
   if (deleteError) {
-    return jsonError("UPDATE_FAILED", deleteError.message, 500);
+    return serverError("UPDATE_FAILED", deleteError, "allocation-targets PUT");
   }
 
   return new Response(JSON.stringify({ data }), { status: 200, headers: { "Content-Type": "application/json" } });

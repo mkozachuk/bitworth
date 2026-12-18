@@ -4,6 +4,7 @@ import { topSortOrder } from "@/lib/asset-order";
 import type { Tables } from "@/lib/database.types";
 import { validateAssetFields } from "@/lib/asset-validation";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -21,10 +22,7 @@ async function checkCategoryExists(supabase: SupabaseClient, categoryId: string 
   const { data: categoryRow, error: categoryError }: { data: { id: string } | null; error: PostgrestError | null } =
     await supabase.from("asset_categories").select("id").eq("id", categoryId).maybeSingle();
   if (categoryError) {
-    return new Response(
-      JSON.stringify({ error: { code: "FETCH_FAILED", message: categoryError.message } } satisfies ErrorShape),
-      { status: 500, headers: { "Content-Type": "application/json" } },
-    );
+    return serverError("FETCH_FAILED", categoryError, "assets POST");
   }
   if (!categoryRow) return validationError("category_id does not exist");
   return null;
@@ -66,13 +64,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
     .order("created_at", { ascending: false });
 
   if (error) {
-    return new Response(
-      JSON.stringify({ error: { code: "FETCH_FAILED", message: error.message } } satisfies ErrorShape),
-      {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+    return serverError("FETCH_FAILED", error, "assets GET");
   }
 
   return new Response(
@@ -156,13 +148,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     .single();
 
   if (error) {
-    return new Response(
-      JSON.stringify({ error: { code: "INSERT_FAILED", message: error.message } } satisfies ErrorShape),
-      {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+    return serverError("INSERT_FAILED", error, "assets POST");
   }
 
   return new Response(JSON.stringify({ data: data as Tables<"assets"> }), {

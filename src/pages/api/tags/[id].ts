@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import type { TablesUpdate } from "@/lib/database.types";
 import { validateTagName } from "@/lib/tags";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -96,7 +97,7 @@ export const PATCH: APIRoute = async ({ request, cookies, params }) => {
     if (isUniqueViolation(error)) {
       return jsonError("DUPLICATE_TAG", `A tag named "${parsed.updates.name ?? ""}" already exists`, 409);
     }
-    return jsonError("UPDATE_FAILED", error.message, 500);
+    return serverError("UPDATE_FAILED", error, "tags/[id] PATCH");
   }
   if (!data) {
     return jsonError("NOT_FOUND", "Tag not found", 404);
@@ -134,7 +135,7 @@ export const DELETE: APIRoute = async ({ request, cookies, params }) => {
     .maybeSingle();
 
   if (error) {
-    return jsonError("DELETE_FAILED", error.message, 500);
+    return serverError("DELETE_FAILED", error, "tags/[id] DELETE");
   }
   if (!data) {
     return jsonError("NOT_FOUND", "Tag not found", 404);

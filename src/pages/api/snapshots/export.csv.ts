@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import { serializeSnapshotsCsv, snapshotCsvFilename, type CsvSnapshot, type CsvSnapshotItem } from "@/lib/snapshot-csv";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -45,7 +46,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
 
   const fetchError = snapshotsRes.error ?? tagsRes.error ?? categoriesRes.error;
   if (fetchError) {
-    return jsonError("FETCH_FAILED", fetchError.message, 500);
+    return serverError("FETCH_FAILED", fetchError, "snapshots/export.csv GET");
   }
 
   const snapshots = (snapshotsRes.data ?? []) as CsvSnapshot[];
@@ -60,7 +61,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
       )
       .in("snapshot_id", snapshotIds);
     if (itemsRes.error) {
-      return jsonError("FETCH_FAILED", itemsRes.error.message, 500);
+      return serverError("FETCH_FAILED", itemsRes.error, "snapshots/export.csv GET");
     }
     items = itemsRes.data;
   }
