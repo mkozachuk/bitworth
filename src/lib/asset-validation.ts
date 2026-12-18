@@ -10,6 +10,11 @@ export const ASSET_QUANTITY_MAX = 1e15;
 export const ASSET_CURRENCIES = ["PLN", "USD", "EUR"] as const;
 export const ASSET_SYMBOL_RE = /^[A-Za-z0-9]{1,15}$/;
 
+// HTML "valid floating-point number" grammar (NB-1059). Exponent text stays valid:
+// the edit form seeds quantity with String(n), and String(0.00000001) is "1e-8".
+// Rejects what Number() alone accepts: hex/binary/octal, a leading "+", "1.", "Infinity".
+export const ASSET_NUMBER_RE = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
 export const ASSET_REQUIRED_MESSAGE = "name, amount, currency, and category_id are required";
 
 export interface AssetFieldValues {
@@ -41,6 +46,7 @@ function hasMoreThanTwoDecimals(value: number): boolean {
 function parseNumber(field: string, trimmed: string, max: number): { value: number } | { message: string } {
   // `Number()` reads the whole string ("12abc" -> NaN), unlike `parseFloat`,
   // which prefix-parses ("12abc" -> 12). Infinity/NaN fail the finite check.
+  if (!ASSET_NUMBER_RE.test(trimmed)) return { message: `${field} must be a number` };
   const value = Number(trimmed);
   if (!Number.isFinite(value)) return { message: `${field} must be a number` };
   if (value < 0) return { message: `${field} must not be negative` };
