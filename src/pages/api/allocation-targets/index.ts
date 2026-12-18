@@ -156,6 +156,26 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
     return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
 
+  const submittedIds = rows.map((r) => r.asset_id);
+
+  // Every submitted asset must be the caller's own. RLS on allocation_targets
+  // only checks the user_id stamped below, and the asset FK accepts any existing
+  // asset, so without this a forged asset_id would link another user's asset.
+  // One query (the assets/[id]/tags.ts pattern) and one message for any missing
+  // id: a foreign id and a never-existing id answer identically.
+  const { data: ownedAssets, error: assetsError } = await supabase
+    .from("assets")
+    .select("id")
+    .eq("user_id", user.id)
+    .in("id", submittedIds);
+  if (assetsError) {
+    return jsonError("FETCH_FAILED", "Could not load data. Please try again.", 500);
+  }
+  const ownedIds = new Set((ownedAssets as { id: string }[]).map((a) => a.id));
+  if (submittedIds.some((id) => !ownedIds.has(id))) {
+    return jsonError("NOT_FOUND", "Asset not found", 404);
+  }
+
   // Stamp user_id (for RLS) and card_id from the verified card onto every row.
   const insertRows: TablesInsert<"allocation_targets">[] = rows.map((r) => ({
     user_id: user.id,
@@ -174,7 +194,6 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
   }
 
   // Delete this card's rows for assets not in the submitted payload (de-select).
-  const submittedIds = rows.map((r) => r.asset_id);
   const { error: deleteError } = await supabase
     .from("allocation_targets")
     .delete()
