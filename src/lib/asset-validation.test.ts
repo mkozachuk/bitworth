@@ -138,3 +138,60 @@ describe("symbols", () => {
     expect(message(create({ [field]: "<script>" }))).toContain(field);
   });
 });
+
+describe("number grammar (NB-1059)", () => {
+  const rejected = [
+    "0x10",
+    "0X1F",
+    "0b1",
+    "0o7",
+    "+5",
+    "1.",
+    "1 2",
+    "1_000",
+    "1,5",
+    "Infinity",
+    "-Infinity",
+    "NaN",
+    "--1",
+    "1e",
+    "e3",
+    ".",
+    "-",
+    "\u0661\u0662",
+  ];
+  it.each(rejected)("amount rejects %j", (v) => {
+    expect(message(create({ amount: v }))).toBe("amount must be a number");
+  });
+  it.each(rejected)("quantity rejects %j", (v) => {
+    expect(message(create({ quantity: v }))).toBe("quantity must be a number");
+  });
+
+  it.each([
+    ["0", 0],
+    ["12", 12],
+    ["12.5", 12.5],
+    ["0.01", 0.01],
+    [".5", 0.5],
+    ["-0", -0],
+    ["1e3", 1000],
+    ["1000000000000000", 1e15],
+    [" 12 ", 12],
+  ])("amount accepts %j -> %j", (v, expected) => {
+    expect(ok(create({ amount: v })).amount).toBe(expected);
+  });
+  it.each([
+    ["0", 0],
+    ["12", 12],
+    ["12.5", 12.5],
+    ["0.01", 0.01],
+    [".5", 0.5],
+    ["-0", -0],
+    ["1e3", 1000],
+    ["1e-8", 1e-8],
+    ["1000000000000000", 1e15],
+    [" 12 ", 12],
+  ])("quantity accepts %j -> %j", (v, expected) => {
+    expect(ok(create({ quantity: v })).quantity).toBe(expected);
+  });
+});

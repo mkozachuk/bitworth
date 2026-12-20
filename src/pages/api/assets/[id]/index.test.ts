@@ -312,3 +312,14 @@ describe("PUT /api/assets/[id] (NB-1056)", () => {
     }
   });
 });
+
+describe("PUT /api/assets/[id] number grammar (NB-1059)", () => {
+  it("rejects amount=0x10 with 400 VALIDATION_ERROR and no update", async () => {
+    await expectPutRejected({ amount: "0x10" });
+  });
+  it("accepts quantity=1e-8 (the edit form's seed for tiny holdings): 200, payload quantity 1e-8", async () => {
+    const { response, updates } = await putForm({ quantity: "1e-8" });
+    expect(response.status).toBe(200);
+    expect(updates?.quantity).toBe(1e-8);
+  });
+});
