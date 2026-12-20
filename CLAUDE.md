@@ -29,6 +29,25 @@ Protected routes are defined in `src/middleware.ts` (`PROTECTED_ROUTES`). All au
 
 Unauthenticated requests to protected routes redirect to `/auth/signin`.
 
+## Security Headers
+
+Every response carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`, HSTS (`max-age=31536000`, no
+`includeSubDomains`/`preload`), `Permissions-Policy` and an enforced `Content-Security-Policy`. Set in two places:
+
+- **Worker responses** (SSR pages, API routes, redirects, 404): `src/middleware.ts` passes every response through
+  `withSecurityHeaders()` in `src/lib/security-headers.ts`. SSR pages carry the CSP Astro renders from
+  `security.csp` in `astro.config.mjs` (a header, with hashes for Astro's own scripts/styles); other Worker responses get
+  `FALLBACK_CSP`.
+- **Static assets** (`/_astro/*`, icons, manifest, `offline.html`, `sw.js`): `public/_headers`. Workers static assets are
+  served without running the Worker, so the middleware never sees them.
+
+To allow a new origin, add it to the directive in `CSP_BASE_DIRECTIVES` (or `STYLE_ORIGIN` for stylesheets) and mirror it in
+`public/_headers`; `src/lib/security-headers.test.ts` fails until both agree. `script-src` takes no `'unsafe-inline'` or
+`'unsafe-eval'`: a new inline script needs a hash on the CSP path (Astro hashes bundled `<script>` tags itself; an
+`is:inline` script needs its hash next to `HEAD_SCRIPT_HASH`). Never use `define:vars` on a script: per-user text cannot be
+hashed; pass data through a `data-*` attribute. `e2e/smoke/security-headers.smoke.ts` visits the page set and fails on any
+CSP violation.
+
 ## Environment Setup
 
 - Required vars: `SUPABASE_URL`, `SUPABASE_KEY`

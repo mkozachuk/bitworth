@@ -1,9 +1,15 @@
+import type { APIContext, MiddlewareNext } from "astro";
 import { defineMiddleware } from "astro:middleware";
 import { createClient } from "@/lib/supabase";
+import { withSecurityHeaders } from "@/lib/security-headers";
 
 const PROTECTED_ROUTES = ["/dashboard"];
 
-export const onRequest = defineMiddleware(async (context, next) => {
+// Every Worker response (pages, API, redirects, 404) leaves through
+// withSecurityHeaders(); static assets get theirs from public/_headers.
+export const onRequest = defineMiddleware(async (context, next) => withSecurityHeaders(await handle(context, next)));
+
+async function handle(context: APIContext, next: MiddlewareNext): Promise<Response> {
   const supabase = createClient(context.request.headers, context.cookies);
 
   if (supabase) {
@@ -39,4 +45,4 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   return next();
-});
+}
