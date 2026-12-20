@@ -16,6 +16,7 @@ import { PUT } from "@/pages/api/allocation-targets/index";
 
 const userA = "user-A";
 const cardId = "11111111-1111-4111-8111-111111111111";
+const assetId = "22222222-2222-4222-8222-222222222222";
 
 // NB-1056: the database error text goes to the server log, never to the client.
 const SENTINEL = 'SENTINEL relation "assets" violates check constraint "x"';
@@ -47,6 +48,8 @@ describe("PUT /api/allocation-targets (NB-1056)", () => {
           userId: userA,
           tableResults: {
             allocation_cards: { data: { id: cardId }, error: null },
+            // NB-1054: the caller owns the submitted asset, so the request reaches the upsert.
+            assets: { data: [{ id: assetId }], error: null },
             allocation_targets: { data: null, error: dbError },
           },
         });
@@ -56,7 +59,7 @@ describe("PUT /api/allocation-targets (NB-1056)", () => {
           headers: { Cookie: "sb-access-token=fake", "Content-Type": "application/json" },
           body: JSON.stringify({
             card_id: cardId,
-            targets: [{ asset_id: "22222222-2222-4222-8222-222222222222", target_pct: 50 }],
+            targets: [{ asset_id: assetId, target_pct: 50 }],
           }),
         }),
         cookies: createCookiesStub(),
@@ -65,5 +68,58 @@ describe("PUT /api/allocation-targets (NB-1056)", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  async function putTargets(): Promise<Response> {
+    return PUT({
+      request: new Request("http://localhost/api/allocation-targets", {
+        method: "PUT",
+        headers: { Cookie: "sb-access-token=fake", "Content-Type": "application/json" },
+        body: JSON.stringify({ card_id: cardId, targets: [{ asset_id: assetId, target_pct: 50 }] }),
+      }),
+      cookies: createCookiesStub(),
+    } as never);
+  }
+
+  // NB-1054: the asset ownership query fails.
+  it("PUT /api/allocation-targets hides DB error text when the asset query fails (500 FETCH_FAILED)", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const m = createSupabaseMock({
+        userId: userA,
+        tableResults: {
+          allocation_cards: { data: { id: cardId }, error: null },
+          assets: { data: null, error: dbError },
+          allocation_targets: { data: [], error: null },
+        },
+      });
+      mocks.factory = () => m;
+      const response = await putTargets();
+      await expectDbErrorHidden(response, "FETCH_FAILED", "Could not load data. Please try again.", spy);
+      const targetMethods = (m.builders.get("allocation_targets")?.__recorded ?? []).map((c) => c.method);
+      expect(targetMethods).not.toContain("upsert");
+      expect(targetMethods).not.toContain("delete");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  // NB-1054: null data with no error owns nothing — 404, not a TypeError.
+  it("PUT /api/allocation-targets answers 404 NOT_FOUND when the asset query returns null data", async () => {
+    const m = createSupabaseMock({
+      userId: userA,
+      tableResults: {
+        allocation_cards: { data: { id: cardId }, error: null },
+        assets: { data: null, error: null },
+        allocation_targets: { data: [], error: null },
+      },
+    });
+    mocks.factory = () => m;
+    const response = await putTargets();
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: { code: "NOT_FOUND", message: "Asset not found" } });
+    const targetMethods = (m.builders.get("allocation_targets")?.__recorded ?? []).map((c) => c.method);
+    expect(targetMethods).not.toContain("upsert");
+    expect(targetMethods).not.toContain("delete");
   });
 });
