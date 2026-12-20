@@ -170,9 +170,11 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
     .eq("user_id", user.id)
     .in("id", submittedIds);
   if (assetsError) {
-    return jsonError("FETCH_FAILED", "Could not load data. Please try again.", 500);
+    return serverError("FETCH_FAILED", assetsError, "allocation-targets PUT");
   }
-  const ownedIds = new Set((ownedAssets as { id: string }[]).map((a) => a.id));
+  // The generated type says data is non-null here, but PostgREST can answer
+  // data: null with no error. Null owns nothing: answer 404, never a TypeError.
+  const ownedIds = new Set(((ownedAssets as { id: string }[] | null) ?? []).map((a) => a.id));
   if (submittedIds.some((id) => !ownedIds.has(id))) {
     return jsonError("NOT_FOUND", "Asset not found", 404);
   }
