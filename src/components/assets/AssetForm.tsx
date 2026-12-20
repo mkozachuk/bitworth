@@ -7,6 +7,7 @@ import { PricedQuantityFields } from "./PricedQuantityFields";
 import { TagPicker } from "./TagPicker";
 import type { Tables } from "@/lib/database.types";
 import type { TagChip } from "@/lib/tags";
+import { ASSET_NAME_MAX, ASSET_NOTES_MAX } from "@/lib/asset-validation";
 
 interface Props {
   asset?: Tables<"assets">;
@@ -137,6 +138,7 @@ export function AssetForm({ asset, mode, onCancel, serverError, tags = [], initi
         </label>
         <input
           id="name"
+          maxLength={ASSET_NAME_MAX}
           name="name"
           type="text"
           value={name}
@@ -252,6 +254,7 @@ export function AssetForm({ asset, mode, onCancel, serverError, tags = [], initi
         </label>
         <textarea
           id="notes"
+          maxLength={ASSET_NOTES_MAX}
           name="notes"
           value={notes}
           onChange={(e) => {
