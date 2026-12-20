@@ -312,3 +312,41 @@ describe("POST /api/assets validation (NB-1053)", () => {
     expect(body.error.message).toBe("name, amount, currency, and category_id are required");
   });
 });
+
+// NB-1056: the database error text goes to the server log, never to the client.
+const SENTINEL = 'SENTINEL relation "assets" violates check constraint "x"';
+const dbError = { code: "23514", message: SENTINEL };
+
+async function expectDbErrorHidden(
+  response: Response,
+  code: string,
+  message: string,
+  spy: { mock: { calls: unknown[][] } },
+) {
+  expect(response.status).toBe(500);
+  const body = (await response.json()) as { error: { code: string; message: string } };
+  expect(body.error.code).toBe(code);
+  const text = JSON.stringify(body);
+  expect(text).not.toContain(SENTINEL);
+  expect(text).not.toContain("relation");
+  expect(text).not.toContain("constraint");
+  expect(body.error.message).toBe(message);
+  expect(spy.mock.calls.some((args) => typeof args[0] === "string" && args[0].includes(SENTINEL))).toBe(true);
+}
+
+describe("GET /api/assets (NB-1056)", () => {
+  it("GET /api/assets hides DB error text (500 FETCH_FAILED)", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      mocks.factory = () =>
+        createSupabaseMock({ userId: userA, tableResults: { assets: { data: null, error: dbError } } });
+      const response = await GET({
+        request: makeRequest("http://localhost/api/assets", { headers: { Cookie: "sb-access-token=fake" } }),
+        cookies: createCookiesStub(),
+      } as never);
+      await expectDbErrorHidden(response, "FETCH_FAILED", "Could not load data. Please try again.", spy);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -64,7 +65,7 @@ export const PATCH: APIRoute = async ({ request, cookies, params }) => {
     .maybeSingle();
 
   if (error) {
-    return jsonError("UPDATE_FAILED", error.message, 500);
+    return serverError("UPDATE_FAILED", error, "allocation-cards/[id] PATCH");
   }
   if (!data) {
     return jsonError("NOT_FOUND", "Card not found", 404);
@@ -96,7 +97,7 @@ export const DELETE: APIRoute = async ({ request, cookies, params }) => {
   const { error } = await supabase.from("allocation_cards").delete().eq("id", id).eq("user_id", user.id);
 
   if (error) {
-    return jsonError("DELETE_FAILED", error.message, 500);
+    return serverError("DELETE_FAILED", error, "allocation-cards/[id] DELETE");
   }
 
   return new Response(JSON.stringify({ data: { id } }), {

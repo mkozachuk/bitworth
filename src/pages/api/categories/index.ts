@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -37,13 +38,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
     .order("display_order", { ascending: true });
 
   if (error) {
-    return new Response(
-      JSON.stringify({ error: { code: "FETCH_FAILED", message: error.message } } satisfies ErrorShape),
-      {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      },
-    );
+    return serverError("FETCH_FAILED", error, "categories GET");
   }
 
   return new Response(JSON.stringify({ data }), {

@@ -165,3 +165,13 @@
 **Rule**: The server owns every limit. Parse numbers with `Number(trimmed)` plus a finite check, never `parseFloat`. Validate before any DB call and answer 400 `VALIDATION_ERROR` naming the field. The form imports the limits (`src/lib/asset-validation.ts`) so the numbers live in one place.
 
 **Applies to**: Any route that reads `formData()` or JSON from the browser.
+
+## DB error text goes to the log, never to the client
+
+**Context**: Every API route answered `{ error: { message: error.message } }` straight from the Supabase/Postgres error, and sign-in redirected to `/auth/signin?error=<GoTrue message>` which the page rendered verbatim (NB-1056).
+
+**Problem**: Postgres messages name relations, columns and constraints; GoTrue messages tell an attacker whether an account exists or is unconfirmed. A crafted `?error=` URL also displayed any text on the sign-in page.
+
+**Rule**: Return `serverError(code, err, "<route> <METHOD>")` from `src/lib/api-error.ts`: fixed message per code to the client, raw text to `console.error` only, nothing from the request in the log line. Redirect with a fixed code and map it through `signInErrorMessage`. App-built 400 messages stay.
+
+**Applies to**: Any new route or redirect that reports a failure from Supabase.

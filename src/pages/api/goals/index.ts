@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import type { TablesInsert } from "@/lib/database.types";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -167,7 +168,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
     .order("created_at", { ascending: true });
 
   if (error) {
-    return jsonError("FETCH_FAILED", error.message, 500);
+    return serverError("FETCH_FAILED", error, "goals GET");
   }
 
   return jsonOk(data);
@@ -206,7 +207,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const { data, error } = await supabase.from("goals").insert(insert).select(GOAL_SELECT).single();
 
   if (error) {
-    return jsonError("CREATE_FAILED", error.message, 500);
+    return serverError("CREATE_FAILED", error, "goals POST");
   }
 
   return jsonOk(data, 201);

@@ -13,6 +13,7 @@ import {
   ASSET_TAGS_COLUMNS,
   type BackupInput,
 } from "@/lib/backup";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -75,7 +76,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
     tagsRes.error ??
     assetTagsRes.error;
   if (fetchError) {
-    return jsonError("FETCH_FAILED", fetchError.message, 500);
+    return serverError("FETCH_FAILED", fetchError, "backup/export GET");
   }
 
   const snapshotIds = (snapshotsRes.data as unknown as { id: string }[]).map((s) => s.id);
@@ -84,7 +85,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
   if (snapshotIds.length > 0) {
     const itemsRes = await supabase.from("snapshot_items").select(snapshotItemsSelect).in("snapshot_id", snapshotIds);
     if (itemsRes.error) {
-      return jsonError("FETCH_FAILED", itemsRes.error.message, 500);
+      return serverError("FETCH_FAILED", itemsRes.error, "backup/export GET");
     }
     snapshotItems = itemsRes.data;
   }

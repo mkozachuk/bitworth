@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { createClient } from "@/lib/supabase";
 import type { TablesInsert } from "@/lib/database.types";
 import { validateTagName } from "@/lib/tags";
+import { serverError } from "@/lib/api-error";
 
 interface ErrorShape {
   error: { code: string; message: string; context?: unknown };
@@ -53,7 +54,7 @@ export const GET: APIRoute = async ({ request, cookies }) => {
     .order("name", { ascending: true });
 
   if (error) {
-    return jsonError("FETCH_FAILED", error.message, 500);
+    return serverError("FETCH_FAILED", error, "tags GET");
   }
 
   return jsonOk(data);
@@ -105,7 +106,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     if (isUniqueViolation(error)) {
       return jsonError("DUPLICATE_TAG", `A tag named "${checked.name}" already exists`, 409);
     }
-    return jsonError("CREATE_FAILED", error.message, 500);
+    return serverError("CREATE_FAILED", error, "tags POST");
   }
 
   return jsonOk(data, 201);
