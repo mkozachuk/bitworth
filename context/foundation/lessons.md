@@ -175,3 +175,13 @@
 **Rule**: Return `serverError(code, err, "<route> <METHOD>")` from `src/lib/api-error.ts`: fixed message per code to the client, raw text to `console.error` only, nothing from the request in the log line. Redirect with a fixed code and map it through `signInErrorMessage`. App-built 400 messages stay.
 
 **Applies to**: Any new route or redirect that reports a failure from Supabase.
+
+## Inline event handlers are blocked by `script-src 'self'`
+
+**Context**: `public/offline.html` had `<button onclick="location.reload()">`; the static-asset CSP in `public/_headers` allows only `script-src 'self'`, so Retry did nothing offline (NB-1088).
+
+**Problem**: A `script-src` without `'unsafe-hashes'` blocks every inline event-handler attribute, and the failure is silent in the page.
+
+**Rule**: Bind handlers from an external same-origin file (`public/offline.js`, precached by the SW) with `addEventListener`. Never add `'unsafe-inline'`/`'unsafe-hashes'` to fix one button.
+
+**Applies to**: Any static page under `public/` served with `public/_headers`.

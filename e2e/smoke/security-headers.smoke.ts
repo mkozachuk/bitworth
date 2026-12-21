@@ -171,7 +171,7 @@ test.describe("C5 zero CSP violations across the page set", () => {
   test("signed out pages", async ({ page }) => {
     const violations = await trackViolations(page);
     const found: string[] = [];
-    for (const url of ["/", "/auth/signin", "/auth/signup", "/auth/confirm-email", NOT_FOUND]) {
+    for (const url of ["/", "/auth/signin", "/auth/signup", "/auth/confirm-email", "/offline", NOT_FOUND]) {
       await page.goto(url, { waitUntil: "networkidle" });
       found.push(...(await violations()));
     }
