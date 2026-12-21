@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   CSP_BASE_DIRECTIVES,
@@ -89,5 +89,38 @@ describe("CSP sources stay in sync", () => {
     expect(headers.get("Content-Security-Policy")).toBe(
       [...CSP_BASE_DIRECTIVES, "script-src 'self'", `style-src 'self' '${sha256(offlineStyle)}'`].join("; "),
     );
+  });
+
+  it("public/offline.html has no inline event handler and no javascript: URL", () => {
+    const html = read("public/offline.html");
+    expect(html).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(html).not.toMatch(/javascript:/i);
+  });
+
+  it("every <script> in public/offline.html is allowed by the _headers CSP", () => {
+    const cspLine = read("public/_headers")
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => line.startsWith("Content-Security-Policy:"));
+    expect(cspLine).toBeDefined();
+    const scriptSrc =
+      (cspLine ?? "")
+        .slice("Content-Security-Policy:".length)
+        .split(";")
+        .map((directive) => directive.trim())
+        .find((directive) => directive.startsWith("script-src ")) ?? "";
+    expect(scriptSrc).not.toBe("");
+
+    const scripts = [...read("public/offline.html").matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)];
+    expect(scripts.length).toBeGreaterThanOrEqual(1);
+    for (const [, attrs, body] of scripts) {
+      const src = /\ssrc\s*=\s*["']([^"']*)["']/i.exec(attrs)?.[1];
+      if (src === undefined) {
+        expect(scriptSrc, "inline script hash").toContain(`'${sha256(body)}'`);
+      } else {
+        expect(src.startsWith("/") && !src.startsWith("//"), `${src} is same-origin`).toBe(true);
+        expect(existsSync(new URL(`../../public${src}`, import.meta.url)), `${src} exists`).toBe(true);
+      }
+    }
   });
 });

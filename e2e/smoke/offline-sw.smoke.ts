@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type ConsoleMessage, type Page } from "@playwright/test";
 import path from "node:path";
 import { signInAs } from "./session.ts";
 
@@ -74,6 +74,42 @@ test("c. offline navigation to /dashboard serves the offline page", async () => 
     await shot("c-offline-dashboard");
   } finally {
     await context.setOffline(false);
+  }
+});
+
+test("c2. offline page Retry: no CSP violation offline, reload to the real dashboard online", async () => {
+  // NB-1088: the Retry handler is an external script, not an inline onclick.
+  const consoleHits: string[] = [];
+  const onConsole = (message: ConsoleMessage) => {
+    if (/Content Security Policy|Refused to/i.test(message.text())) consoleHits.push(message.text());
+  };
+  page.on("console", onConsole);
+  await page.addInitScript(() => {
+    const store: string[] = [];
+    (window as unknown as { __cspViolations: string[] }).__cspViolations = store;
+    document.addEventListener("securitypolicyviolation", (event) => {
+      store.push(`${event.effectiveDirective} ${event.blockedURI} ${event.sourceFile}`);
+    });
+  });
+  try {
+    await context.setOffline(true);
+    try {
+      const response = await page.goto("/dashboard");
+      expect(response?.fromServiceWorker()).toBe(true);
+      await expect(page).toHaveTitle(OFFLINE_TITLE);
+      await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+      const violations = await page.evaluate(
+        () => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? ["tracker missing"],
+      );
+      expect([...violations, ...consoleHits]).toEqual([]);
+      await shot("c2-offline-retry");
+    } finally {
+      await context.setOffline(false);
+    }
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page).toHaveTitle("Dashboard");
+  } finally {
+    page.off("console", onConsole);
   }
 });
 
