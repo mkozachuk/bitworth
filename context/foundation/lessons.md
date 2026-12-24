@@ -66,7 +66,7 @@
 
 **Applies to**: any user-triggered create that writes a parent plus children and can be retried.
 
-**Closed** (NB-060): `snapshots.client_request_id` + partial unique index `(user_id, client_request_id) WHERE client_request_id IS NOT NULL` + `create_snapshot()` (supabase/migrations/20261126070000_atomic_snapshot_save.sql); the save dialog sends one `crypto.randomUUID()` per intent. Pinned in src/test/db/create-snapshot.test.ts (replay, other user, rollback) and src/pages/api/snapshots/index.test.ts (201 vs 200 replay).
+**Closed** (NB-060): `snapshots.client_request_id` + partial unique index `(user_id, client_request_id) WHERE client_request_id IS NOT NULL` + `create_snapshot()` (supabase/migrations/20261126070000_atomic_snapshot_save.sql); the save dialog sends one `crypto.randomUUID()` per intent. Pinned in src/test/db/create-snapshot.test.ts (replay, other user, rollback) and src/pages/api/snapshots/_index.test.ts (201 vs 200 replay).
 
 ## Empty-assets on snapshot POST still creates a parent row
 

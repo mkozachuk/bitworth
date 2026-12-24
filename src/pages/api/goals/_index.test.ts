@@ -10,7 +10,7 @@ import type { TableResult } from "@/test-utils/supabase-mock";
 // DB CHECK constraints or the NUMERIC(18,2) column precision.
 //
 // Mock wiring is the `vi.hoisted` + `vi.mock("@/lib/supabase")` +
-// import-after-mock pattern from snapshots/index.test.ts:17-30. `asClient` is
+// import-after-mock pattern from snapshots/_index.test.ts:17-30. `asClient` is
 // not needed — that helper is for src/lib/ SUTs taking a real SupabaseClient.
 
 const mocks = vi.hoisted(() => {

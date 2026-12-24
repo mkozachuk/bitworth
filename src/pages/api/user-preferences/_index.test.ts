@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createSupabaseMock, createCookiesStub, type RecordedCall } from "@/test-utils/supabase-mock";
 
 // Per-handler integration test for /api/user-preferences. Mirrors the
-// pattern from src/pages/api/assets/index.test.ts and
-// src/pages/api/snapshots/index.test.ts. Pins the .eq('user_id', user.id)
+// pattern from src/pages/api/assets/_index.test.ts and
+// src/pages/api/snapshots/_index.test.ts. Pins the .eq('user_id', user.id)
 // filter on both GET and PUT (lessons.md §4 RLS defense in depth) and
 // the validation regex for display_currency and theme.
 
