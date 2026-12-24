@@ -33,7 +33,7 @@ Ship a **public App Store iOS app with a free/Pro paywall**, built with Expo / R
 
 ## Architecture decisions
 
-**D1 — Data access: hybrid.** Direct `supabase-js` (RLS-enforced) for all user-scoped reads/writes and the `restore_backup` RPC; port `exchange-rates.ts` for FX. The only deployed-API dependency: `/api/crypto-price` and `/api/metal-price` (server-held keys). One small **additive** web-side change enables that: extend `createClient` in `src/lib/supabase.ts` to also honor `Authorization: Bearer <access_token>` when no cookie is present — the routes themselves are unchanged (they just call `supabase.auth.getUser()`), and `src/pages/api/api-auth-contract.test.ts` guards the contract.
+**D1 — Data access: hybrid.** Direct `supabase-js` (RLS-enforced) for all user-scoped reads/writes and the `restore_backup` RPC; port `exchange-rates.ts` for FX. The only deployed-API dependency: `/api/crypto-price` and `/api/metal-price` (server-held keys). One small **additive** web-side change enables that: extend `createClient` in `src/lib/supabase.ts` to also honor `Authorization: Bearer <access_token>` when no cookie is present — the routes themselves are unchanged (they just call `supabase.auth.getUser()`), and `src/pages/api/_api-auth-contract.test.ts` guards the contract.
 
 **D2 — Repo structure: separate `bitworth-mobile` repo + one-way sync script.** `scripts/sync-domain.sh` rsyncs the portable domain set from a sibling web checkout into `src/domain/` and runs the test suite (tests are the drift detector; web stays source of truth). Portable set: `net-worth, fire, monte-carlo, allocation, goals, trajectory, movers, asset-trends, contributions, backup, exchange-rates, utils` + colocated tests + regenerated `database.types.ts`. Excluded: `crypto-prices.ts`/`metal-prices.ts` (`astro:env/server`), `category-icons.tsx` (DOM). Add "re-sync + test" to the web repo's release checklist when `src/lib` math changes.
 
@@ -87,7 +87,7 @@ Root layout does the Supabase session check + redirect (documented Expo Router p
 2. **Apple enrollment delays** (identity checks) — Phase 0 starts immediately.
 3. **Domain drift** — sync is one-way manual discipline; mitigated by synced tests + web release-checklist entry.
 4. **Monte Carlo fan chart** — largest Victory Native unknown; net-worth chart in Phase 2 de-risks the library, fan simplification (3 lines) is the fallback.
-5. **Bearer-token change on web** must not weaken cookie auth — additive in `createClient` only; `api-auth-contract.test.ts` guards it.
+5. **Bearer-token change on web** must not weaken cookie auth — additive in `createClient` only; `_api-auth-contract.test.ts` guards it.
 6. **RevenueCat webhook** — verify its Authorization header in the Edge Function; never trust client-only entitlement for anything the server could leak.
 
 ## Critical files
@@ -120,6 +120,6 @@ Recommendation: **one app with IAP paywall**. The two-app model is the legacy pa
 - Phase 1: synced domain tests green in the mobile repo; web repo untouched (no CI impact by construction).
 - Phase 2+: TestFlight on a physical iPhone at every phase exit.
 - Phases 2–4: **math parity check** — same Supabase account on web and mobile must show identical net-worth / FIRE / allocation numbers.
-- Phase 3: bearer-token web change verified by `api-auth-contract.test.ts` + full web CI + a production deploy before mobile depends on it.
+- Phase 3: bearer-token web change verified by `_api-auth-contract.test.ts` + full web CI + a production deploy before mobile depends on it.
 - Phase 5: StoreKit sandbox purchase, cancel, and restore flows.
 - Phase 7: Apple review with demo-account credentials in review notes.

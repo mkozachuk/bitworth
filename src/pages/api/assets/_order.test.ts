@@ -5,7 +5,7 @@ import { createSupabaseMock, createCookiesStub } from "@/test-utils/supabase-moc
 // unauthenticated) and pin the reorder-specific guarantees: `ids` validation
 // that never reaches the RPC, the exact `reorder_assets` call shape, and the
 // 500 path when Postgres rejects the array (the RPC raises on a partial or
-// foreign-id cover). Harness mirrors backup/import.test.ts.
+// foreign-id cover). Harness mirrors backup/_import.test.ts.
 
 const mocks = vi.hoisted(() => {
   return { factory: () => null as unknown as ReturnType<typeof createSupabaseMock> };
