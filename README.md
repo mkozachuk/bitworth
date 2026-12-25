@@ -99,7 +99,7 @@ BitWorth is a real installable Progressive Web App and is built mobile-first.
 
 **Prerequisites**
 
-- Node.js `22.22.0` (see [`.nvmrc`](.nvmrc))
+- Node.js `22.24.0` (see [`.nvmrc`](.nvmrc)); Astro needs 22.23.4 or later
 - Docker — required to run the local Supabase stack
 
 **Setup**
