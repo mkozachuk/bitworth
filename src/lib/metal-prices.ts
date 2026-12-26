@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase-admin";
 import { METALS_API_KEY } from "astro:env/server";
 
 const CACHE_TTL_SECONDS = 3600;
@@ -76,12 +77,22 @@ async function getCachedPrice(
   return { price: data.price_usd, fetched_at: data.fetched_at };
 }
 
-async function upsertCache(supabase: SupabaseClient, metalId: string, symbol: string, price: number): Promise<void> {
-  await supabase.rpc("upsert_metal_price_cache", {
+// The cache write goes through the service-role admin client: the upsert RPC
+// is not executable by anon/authenticated (NB-1051), so the request client
+// cannot write. A missing admin client or a failed write never costs the
+// caller its price: the write is best-effort, the live price is returned.
+async function upsertCache(metalId: string, symbol: string, price: number): Promise<void> {
+  const admin = createAdminClient();
+  if (!admin) return;
+  const { error } = await admin.rpc("upsert_metal_price_cache", {
     p_metal_id: metalId,
     p_metal_symbol: symbol.toUpperCase(),
     p_price_usd: price,
   });
+  if (error) {
+    // eslint-disable-next-line no-console
+    console.warn(`metal-prices: cache write failed: ${error.message}`);
+  }
 }
 
 export async function getPrice(
@@ -110,7 +121,7 @@ export async function getPrice(
 
   const fetched = await fetchLivePrice(upper);
   if ("price" in fetched) {
-    await upsertCache(supabase, metalId, upper, fetched.price);
+    await upsertCache(metalId, upper, fetched.price);
     return { price: fetched.price, isCached: false, fetchedAt: new Date().toISOString() };
   }
 

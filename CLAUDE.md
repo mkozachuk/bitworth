@@ -55,6 +55,10 @@ CSP violation.
 - **Production**: two-step setup required for Cloudflare Workers Builds auto-deploy:
   1. Runtime secrets: `wrangler secret put SUPABASE_URL --name bitworth` + `wrangler secret put SUPABASE_KEY --name bitworth`
   2. Build env vars: set the same vars in Cloudflare dashboard under `Settings → Environment Variables` (Workers Builds pipeline reads these, not runtime secrets)
+- Server-only runtime secret `SUPABASE_SECRET_KEY` (service role): needed for price-cache writes. The upsert RPCs are not
+  executable by anon/authenticated (NB-1051), so only `src/lib/supabase-admin.ts` can write the cache. Set it with
+  `wrangler secret put SUPABASE_SECRET_KEY --name bitworth`; never expose it to the browser or an island. Without it the
+  app still serves live prices but skips the cache write.
 - Both `.env` and `.dev.vars` are gitignored — never commit credentials
 
 ## Pre-commit Hooks
