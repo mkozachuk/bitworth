@@ -116,7 +116,9 @@ npx supabase start
 cp .env.example .env
 cp .env.example .dev.vars
 #    Fill SUPABASE_URL and SUPABASE_KEY (the anon key from `supabase start`).
-#    Optional: COINGECKO_API_KEY (a free Demo key) for reliable crypto prices.
+#    Optional: COINGECKO_API_KEY (a free Demo key) for reliable crypto prices,
+#    METALS_API_KEY (a GoldAPI.io key) for gold and silver prices,
+#    SUPABASE_SECRET_KEY (the service-role key from `supabase start`) to cache fetched prices.
 
 # 4. Generate Supabase types (optional but recommended)
 npx astro sync
@@ -127,7 +129,7 @@ npm run dev
 
 The local Supabase instance seeds the 13 asset categories automatically and has email confirmation **disabled**, so you can sign up at `/auth/signup` and use the app immediately.
 
-> Required environment variables: `SUPABASE_URL`, `SUPABASE_KEY`. `COINGECKO_API_KEY` is optional. Both `.env` and `.dev.vars` are gitignored — never commit credentials.
+> Required environment variables: `SUPABASE_URL`, `SUPABASE_KEY`. Optional: `COINGECKO_API_KEY`, `METALS_API_KEY`, `SUPABASE_SECRET_KEY`. Without them the app still runs, but crypto prices may hit CoinGecko's rate limit, gold and silver prices cannot be fetched, and fetched prices are not cached. Both `.env` and `.dev.vars` are gitignored — never commit credentials.
 
 ## Scripts
 
