@@ -16,7 +16,9 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
   },
-  adapter: cloudflare(),
+  // The adapter always adds a public /_image route. By default anyone can have it
+  // resize our images on request; "passthrough" returns the file as it is (NB-1178).
+  adapter: cloudflare({ imageService: "passthrough" }),
   // CSP for SSR pages, sent as a header (NB-1052). Astro hashes its own
   // scripts and styles; HEAD_SCRIPT_HASH covers the is:inline head script.
   // Non-page responses and static assets: src/lib/security-headers.ts.
